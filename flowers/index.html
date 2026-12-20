@@ -3,11 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Christmas bouquet</title>
-<meta name="claude:search" content="A rotating 3D bouquet of red tulips with holly, berries, pine and gold baubles, wrapped in green and gold Christmas paper with a red bow. It is drawn as a glowing mosaic of diamond-art tiles over a dark night background with falling snow. Drag to spin it. Similar to an ASCII-art or diamond-painting flower animation.">
+<title>A Christmas gift for Laura</title>
+<meta property="og:title" content="A Christmas gift for Laura">
+<meta property="og:description" content="Tap to open your Christmas bouquet">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://maherabed10.github.io/Khoya/flowers/">
+<meta property="og:image" content="https://maherabed10.github.io/Khoya/flowers/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07040a">
+<meta name="claude:search" content="A Christmas gift page that opens into a rotating 3D bouquet of red tulips with holly, berries, pine and gold baubles, wrapped in green and gold Christmas paper with a red bow. It is drawn as a glowing mosaic of diamond-art tiles over a dark night background with falling snow. Drag to spin it. Similar to an ASCII-art or diamond-painting flower animation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Silkscreen&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Dancing+Script:wght@600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;margin:0}
@@ -17,19 +26,45 @@ canvas:active{cursor:grabbing}
 h1,p{position:fixed;left:0;right:0;text-align:center;font-family:Silkscreen,ui-monospace,monospace;pointer-events:none;color:#f3d9a4}
 h1{top:max(18px,env(safe-area-inset-top));font-size:clamp(22px,4.4vw,42px);font-weight:400;letter-spacing:.04em;text-shadow:0 0 18px rgba(230,40,50,.55)}
 p{bottom:max(16px,env(safe-area-inset-bottom));font-size:13px;color:#b9a48a;opacity:.8}
+#msg{bottom:max(46px,calc(env(safe-area-inset-bottom) + 34px));padding:0 20px;font-family:'Dancing Script',cursive;font-size:clamp(24px,5.2vw,40px);line-height:1.2;color:#ffe9c4;opacity:1;text-shadow:0 0 14px rgba(230,40,50,.7),0 2px 4px #000;min-height:2.4em;white-space:pre-line}
+h1,#msg,#hint{transition:opacity 1.2s}
+.hide{opacity:0!important}
+#gift{position:fixed;inset:0;display:grid;place-items:center;align-content:center;gap:26px;background:radial-gradient(circle at 50% 40%,#3a0d14,#07040a 70%);z-index:2;transition:opacity .9s,visibility .9s;text-align:center;padding:24px}
+#gift.gone{opacity:0;visibility:hidden}
+#gift .to{font-family:Silkscreen,monospace;color:#f3d9a4;font-size:clamp(18px,4vw,26px);letter-spacing:.05em}
+#gift .name{font-family:'Dancing Script',cursive;color:#ffe9c4;font-size:clamp(56px,14vw,110px);line-height:1;text-shadow:0 0 24px rgba(230,40,50,.8)}
+#box{width:150px;height:150px;position:relative;animation:bob 2.4s ease-in-out infinite}
+#box i{position:absolute;display:block}
+#box .b{inset:38px 10px 0;background:#0f5a35;border-radius:6px;box-shadow:inset 0 -12px 0 rgba(0,0,0,.25)}
+#box .l{left:0;right:0;top:20px;height:30px;background:#13703f;border-radius:5px;box-shadow:0 6px 10px rgba(0,0,0,.35)}
+#box .v{left:63px;width:24px;top:20px;bottom:0;background:#c8102a}
+#box .h{left:10px;right:10px;top:78px;height:20px;background:#c8102a}
+#box .k1,#box .k2{top:-6px;width:46px;height:34px;border:10px solid #c8102a;border-radius:50% 50% 40% 40%}
+#box .k1{left:28px;transform:rotate(-24deg)}#box .k2{right:28px;transform:rotate(24deg)}
+@keyframes bob{50%{transform:translateY(-8px) rotate(-2deg)}}
+#open{font:16px Silkscreen,monospace;color:#2a0508;background:#f3d9a4;border:0;border-radius:40px;padding:15px 30px;min-height:48px;cursor:pointer;box-shadow:0 0 30px rgba(243,217,164,.45)}
+#open:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){#box{animation:none}}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="A 3D bouquet of red tulips, holly and pine, wrapped in green and gold paper with a red bow, slowly turning while snow falls"></canvas>
-<h1>Merry Christmas</h1>
-<p>Drag to spin the bouquet</p>
+<h1 class="hide">Merry Christmas, Laura</h1>
+<p id="msg"></p>
+<p id="hint" class="hide">Drag to spin your bouquet</p>
+<div id="gift">
+  <div class="to">A Christmas gift for</div>
+  <div class="name">Laura</div>
+  <div id="box" aria-hidden="true"><i class="b"></i><i class="l"></i><i class="v"></i><i class="h"></i><i class="k1"></i><i class="k2"></i></div>
+  <button id="open">Open your gift</button>
+</div>
 <script>
 {
 const TAU = Math.PI * 2;
 let seed = 1225;
 const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const R = (a, b) => a + (b - a) * rnd();
-const K = 92; // sample density, points per world unit
+const K = 128; // sample density, points per world unit
 
 // ---------- vector helpers ----------
 const v = (x, y, z) => [x, y, z];
@@ -264,14 +299,15 @@ const low = document.createElement('canvas'), lctx = low.getContext('2d');
 const half = document.createElement('canvas'), hctx = half.getContext('2d');
 let tile = null, W, H, dpr, cell, cols, rows, img, buf, zb, win, bg, f, cx0, cy0;
 const GLYPHS = '@#%&$*+=08XO';
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const VIDEO = /[?&]video/.test(location.search);
+const reduced = !VIDEO && matchMedia('(prefers-reduced-motion: reduce)').matches;
 let parts = [];
 
 function resize() {
   dpr = Math.min(2, devicePixelRatio || 1);
   W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-  cell = Math.max(4, Math.min(9, Math.round(Math.min(W, H) / 135)));
+  cell = Math.max(3, Math.min(7, Math.round(Math.min(W, H) / 190)));
   cols = Math.ceil(W / cell); rows = Math.ceil(H / cell);
   low.width = cols; low.height = rows;
   half.width = Math.ceil(cols / 3); half.height = Math.ceil(rows / 3);
@@ -287,12 +323,12 @@ function resize() {
   }
   // fit the bouquet (about 2.65 units tall, 2.3 wide)
   const D = 4.2;
-  f = Math.min(rows * 0.8 / 2.8, cols * 0.92 / 2.2) * D;
-  cx0 = cols / 2; cy0 = rows * 0.53;
+  f = Math.min(rows * 0.7 / 2.8, cols * 0.9 / 2.2) * D;
+  cx0 = cols / 2; cy0 = rows * 0.47;
   // diamond-art tile overlay, multiplied over the colours
   tile = document.createElement('canvas'); tile.width = cv.width; tile.height = cv.height;
   const t = tile.getContext('2d'), cs = cell * dpr, g = Math.max(1, Math.round(dpr * 0.8));
-  t.fillStyle = '#3a3a3a'; t.fillRect(0, 0, tile.width, tile.height);
+  t.fillStyle = cell < 6 ? '#6e6e6e' : '#4a4a4a'; t.fillRect(0, 0, tile.width, tile.height);
   t.font = `bold ${Math.round(cs * 0.82)}px ui-monospace, Menlo, monospace`;
   t.textAlign = 'center'; t.textBaseline = 'middle';
   let s2 = 99;
@@ -304,6 +340,7 @@ function resize() {
     s2 = (s2 * 1103515245 + 12345) & 0x7fffffff;
     t.fillStyle = '#b4b4b4'; t.fillText(GLYPHS[s2 % GLYPHS.length], px + w / 2, py + w / 2 + 0.5);
   }
+  AO = [-2, 2, -2 * cols, 2 * cols, -3 - 3 * cols, 3 - 3 * cols, -3 + 3 * cols, 3 + 3 * cols];
   parts = [];
   const n = Math.round(cols * rows / 260);
   for (let i = 0; i < n; i++) parts.push(newPart(true));
@@ -329,17 +366,21 @@ addEventListener('resize', resize);
 
 // ---------- render ----------
 const glints = [];
+let AO = [];
+let reveal = 9, revealing = false;
 let last = performance.now(), time = 0;
 const LX = -0.45, LY = 0.68, LZ = 0.58; // key light (camera space)
 const HL = norm([LX, LY, LZ + 1]);
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+  if (revealing) { reveal += dt * 1.15; if (reveal > 2) { reveal = 9; revealing = false; } }
   if (!drag) { vel += (autoV - vel) * Math.min(1, dt * 1.2); yaw += vel * dt; }
   const sway = reduced ? 0 : 0.03 * Math.sin(time * 0.9);
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), D = 4.2;
   const cr = Math.cos(sway), sr = Math.sin(sway);
   buf.set(bg); zb.fill(1e9); win.fill(-1);
   for (let i = 0; i < NP; i++) {
+    if (Y[i] > reveal) continue;
     let x = X[i], y = Y[i] - 0.2, z = Z[i];
     const x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
     const x2 = x1 * cr - y * sr, y2 = x1 * sr + y * cr;
@@ -350,9 +391,20 @@ function frame(now) {
     const id = sY * cols + sx;
     if (dep < zb[id]) { zb[id] = dep; win[id] = i; }
   }
+  // fill single-cell holes from neighbours at similar depth
+  for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) {
+    const id = y * cols + x; if (win[id] >= 0) continue;
+    const l = win[id - 1], rr = win[id + 1], u = win[id - cols], d = win[id + cols];
+    if (l >= 0 && rr >= 0 && Math.abs(zb[id - 1] - zb[id + 1]) < 0.06) { win[id] = l; zb[id] = zb[id - 1]; }
+    else if (u >= 0 && d >= 0 && Math.abs(zb[id - cols] - zb[id + cols]) < 0.06) { win[id] = u; zb[id] = zb[id - cols]; }
+  }
   const lit = [];
   for (let id = 0; id < win.length; id++) {
     const i = win[id]; if (i < 0) continue;
+    // crevice shading: darker where neighbours sit in front of this cell
+    let ao = 0; const z0 = zb[id];
+    for (const o of AO) { const q = id + o; if (q >= 0 && q < zb.length) ao += Math.min(0.12, Math.max(0, z0 - zb[q] - 0.015)); }
+    const occ = Math.max(0.45, 1 - ao * 2.2);
     let nx = NX[i], ny = NY[i], nz = NZ[i];
     const nx1 = nx * cy + nz * sy, nz1 = -nx * sy + nz * cy;
     const nx2 = nx1 * cr - ny * sr, ny2 = nx1 * sr + ny * cr;
@@ -364,8 +416,11 @@ function frame(now) {
     const spec = gl * Math.pow(Math.max(0, a * HL[0] + b * HL[1] + c * HL[2]), 24) * 260;
     const rim = Math.pow(1 - c, 3) * 0.35;
     const fog = Math.max(0.55, Math.min(1, 1.6 - (zb[id] - 3.2) * 0.45));
-    const sh = (0.34 + 0.95 * dif) * fog;
-    const R2 = r * sh + spec + rim * 110, G2 = g * sh + spec + rim * 60, B2 = bl * sh + spec + rim * 40;
+    const fill = Math.max(0, a * 0.7 - b * 0.1 - c * 0.2) * 0.3;
+    const sh = (0.3 + 0.95 * dif) * fog * occ;
+    let R2 = r * sh + r * fill + spec + rim * 120, G2 = g * sh + g * fill * 0.7 + spec + rim * 60, B2 = bl * sh + bl * fill * 0.5 + spec + rim * 40;
+    const fr = reveal - Y[i];
+    if (fr < 0.06) { const q = 1 - fr / 0.06; R2 += 255 * q; G2 += 200 * q; B2 += 110 * q; }
     buf[id] = 255 << 24 | Math.min(255, B2) << 16 | Math.min(255, G2) << 8 | Math.min(255, R2);
     if (gl > 0.7 && spec > 60) lit.push(id);
   }
@@ -405,10 +460,58 @@ function frame(now) {
     ctx.fillStyle = `rgba(255,250,235,${0.85 * Math.sin(gq.life * Math.PI)})`;
     ctx.fillRect(x - s, y - dpr / 2, s * 2, dpr); ctx.fillRect(x - dpr / 2, y - s, dpr, s * 2);
   }
-  requestAnimationFrame(frame);
+  if (!VIDEO) requestAnimationFrame(frame);
 }
 resize();
-requestAnimationFrame(frame);
+if (!VIDEO) requestAnimationFrame(frame);
+
+// ---------- the gift ----------
+const NOTE = 'Laura, you are the love of my life.\nMerry Christmas \u2665';
+const msg = document.getElementById('msg');
+function bells() {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const notes = [1568, 1319, 1175, 1319, 1568, 2093, 1760, 1568];
+    notes.forEach((fq, i) => {
+      const t0 = ac.currentTime + 0.25 + i * 0.32;
+      [1, 2.76, 5.4].forEach((h, j) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.frequency.value = fq * h / 2; o.type = 'sine';
+        g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.09 / (j + 1), t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.6 / (j + 1));
+        o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + 1.8);
+      });
+    });
+  } catch (e) {}
+}
+function typeNote(delay) {
+  let n = 0;
+  setTimeout(function step() {
+    msg.textContent = NOTE.slice(0, ++n);
+    if (n < NOTE.length) setTimeout(step, reduced ? 0 : 65);
+  }, delay);
+}
+function begin(sound) {
+  document.getElementById('gift').classList.add('gone');
+  if (sound) bells();
+  reveal = reduced ? 9 : -1.3; revealing = !reduced;
+  setTimeout(() => document.querySelector('h1').classList.remove('hide'), reduced ? 0 : 1600);
+  typeNote(reduced ? 0 : 2800);
+  setTimeout(() => document.getElementById('hint').classList.remove('hide'), reduced ? 0 : 7500);
+}
+if (VIDEO) {
+  // frame-by-frame rendering for the video export: window.step(seconds) advances a fixed clock
+  document.getElementById('hint').remove();
+  document.getElementById('gift').remove();
+  for (const e of document.querySelectorAll('h1,#msg')) e.style.transition = 'none';
+  reveal = -1.3; revealing = true; let vt = 0; last = 0;
+  window.step = dt => {
+    vt += dt; frame(vt * 1000);
+    document.querySelector('h1').classList.toggle('hide', vt < 1.6);
+    msg.textContent = NOTE.slice(0, Math.max(0, Math.floor((vt - 2.8) / 0.065)));
+  };
+}
+else { reveal = -2; document.getElementById('open').addEventListener('click', () => begin(true)); }
 }
 </script>
 </body>

@@ -19,11 +19,12 @@ US-listed, 5+ years, public first. State the defaults used.
     python3 scripts/screen.py screen --year <last full fiscal year> --top 25
 This covers US-GAAP filers using SEC data. It misses foreign (IFRS) filers and
 companies using unusual tags, so add names from web search on themes the user
-likes. A high score means "worth reading", not "buy". Banks, insurers, REITs
-and pre-revenue biotech need their own measures; do not judge them on this score.
+likes. A high score means "worth reading", not "buy". Finance and
+real estate are left out, and pre-revenue biotech does not fit this score.
+Needs network access to data.sec.gov and query1.finance.yahoo.com.
 
 ## 3. Check the best 5 to 8
-    python3 scripts/screen.py check TICKER
+    python3 scripts/screen.py check TICKER_OR_CIK
 Then read the latest 10-K and 10-Q and search recent news. Answer with sources:
 - Business: what it sells, to whom, and why customers stay.
 - Room to grow: market size against today's revenue; share needed to grow 5x.

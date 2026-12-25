@@ -2,10 +2,10 @@
 """Screen and check US-listed companies from SEC XBRL data. Standard library only.
 
   screen.py screen --year 2025 [--top 25] [--min-rev 20e6] [--max-rev 2e9]
-  screen.py check TICKER
+  screen.py check TICKER_OR_CIK
 Set SEC_USER_AGENT if the SEC refuses the default client name.
 """
-import argparse, csv, io, json, os, sys, time, urllib.error, urllib.request
+import argparse, json, os, sys, time, urllib.error, urllib.request
 from datetime import date
 
 UA = os.environ.get("SEC_USER_AGENT", "growth-stock-finder research client")
@@ -26,7 +26,7 @@ def fetch(url, ua=UA):
 
 
 def frame(tags, year, unit="USD"):
-    """{cik: value} for a calendar year; earlier tags win."""
+    """{cik: value} for a calendar year. Largest tag wins: some tags hold only part of revenue."""
     out = {}
     for tag in tags:
         url = f"https://data.sec.gov/api/xbrl/frames/us-gaap/{tag}/{unit}/CY{year}.json"
@@ -37,30 +37,55 @@ def frame(tags, year, unit="USD"):
                 continue
             raise
         for r in rows:
-            out.setdefault(r["cik"], r["val"])
+            out[r["cik"]] = max(out.get(r["cik"], r["val"]), r["val"])
     return out
 
 
-def tickers():
-    rows = json.loads(fetch("https://www.sec.gov/files/company_tickers.json")).values()
-    out = {}
-    for r in rows:
-        out.setdefault(r["cik_str"], (r["ticker"], r["title"]))
-    return out
+def company(cik):
+    """SEC profile: name, tickers, exchanges, industry code."""
+    return json.loads(fetch(f"https://data.sec.gov/submissions/CIK{int(cik):010d}.json"))
+
+
+def words(name):
+    return "".join(c if c.isalnum() else " " for c in name.lower().replace("'", "")).split()
+
+
+def find_cik(ticker):
+    """Match the quoted company name to SEC filers, then confirm the ticker."""
+    try:
+        meta = yahoo(ticker)
+        want = words(meta.get("longName") or meta.get("shortName") or "")
+    except Exception:
+        want = []
+    if not want:
+        return None
+    y, found = date.today().year, {}
+    for period in (f"CY{y-1}Q4I", f"CY{y}Q2I"):
+        try:
+            rows = json.loads(fetch(f"https://data.sec.gov/api/xbrl/frames/us-gaap/Assets/USD/{period}.json"))["data"]
+        except urllib.error.HTTPError:
+            continue
+        for r in rows:
+            have = words(r["entityName"])
+            if have and have[0] == want[0]:
+                found[r["cik"]] = len(set(have) & set(want))
+    for cik in sorted(found, key=lambda c: -found[c])[:15]:
+        if ticker in company(cik)["tickers"]:
+            return cik
+    return None
+
+
+def yahoo(ticker):
+    d = json.loads(fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + ticker, "Mozilla/5.0"))
+    return d["chart"]["result"][0]["meta"]
 
 
 def price(ticker):
     """(price, source), or (None, reason)."""
     try:
-        d = json.loads(fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + ticker, "Mozilla/5.0"))
-        return d["chart"]["result"][0]["meta"]["regularMarketPrice"], "Yahoo"
+        return yahoo(ticker)["regularMarketPrice"], "Yahoo"
     except Exception:
-        pass
-    try:
-        text = fetch(f"https://stooq.com/q/d/l/?s={ticker.lower()}.us&i=d", "Mozilla/5.0")
-        return float(list(csv.DictReader(io.StringIO(text)))[-1]["Close"]), "Stooq"
-    except Exception:
-        return None, "no price source answered"
+        return None, "Yahoo gave no price"
 
 
 def clamp(x, lo, hi):
@@ -82,9 +107,9 @@ def screen(a):
     r0, r1, r2 = (frame(REVENUE, y - i) for i in range(3))
     ocf, capex, gross = frame(CASHFLOW, y), frame(CAPEX, y), frame(GROSS, y)
     s0, s1 = frame(SHARES, y, "shares"), frame(SHARES, y - 1, "shares")
-    names, rows = tickers(), []
+    rows = []
     for cik, rev in r0.items():
-        if cik not in names or cik not in ocf or not a.min_rev <= rev <= a.max_rev:
+        if cik not in ocf or not a.min_rev <= rev <= a.max_rev:
             continue
         if r1.get(cik, 0) < a.min_rev / 4 or r2.get(cik, 0) < a.min_rev / 4:
             continue
@@ -92,14 +117,23 @@ def screen(a):
         fcf = (ocf[cik] - capex.get(cik, 0)) / rev
         gm = gross[cik] / rev if cik in gross else None
         dil = s0[cik] / s1[cik] - 1 if cik in s0 and s1.get(cik) else None
-        rows.append((score(g, pg, fcf, gm, dil), names[cik], rev, g, pg, fcf, gm, dil))
+        rows.append((score(g, pg, fcf, gm, dil), cik, rev, g, pg, fcf, gm, dil))
     rows.sort(key=lambda r: -r[0])
     pct = lambda v: "n/a" if v is None else f"{v:.0%}"
     print(f"{len(rows)} companies passed the basic filter for {y}.\n")
-    print("| Score | Ticker | Company | Revenue $M | Growth | Prior | FCF margin | Gross margin | Share growth |")
-    print("|---|---|---|---|---|---|---|---|---|")
-    for sc, (t, n), rev, *m in rows[: a.top]:
-        print(f"| {sc} | {t} | {n} | {rev/1e6:,.0f} | " + " | ".join(map(pct, m)) + " |")
+    print("| Score | Ticker | CIK | Company | Industry | Revenue $M | Growth | Prior | FCF margin | Gross margin | Share growth |")
+    print("|---" * 11 + "|")
+    shown = 0
+    for sc, cik, rev, *m in rows[: a.top * 4]:
+        if shown == a.top:
+            break
+        c = company(cik)
+        # Skip unlisted and OTC names, and finance and real estate (SIC 6000-6799).
+        if not c["tickers"] or not {"Nasdaq", "NYSE", "CBOE"} & set(c["exchanges"]) or (c["sic"] or "0")[0] == "6":
+            continue
+        shown += 1
+        print(f"| {sc} | {c['tickers'][0]} | {cik} | {c['name']} | {c['sicDescription']} | {rev/1e6:,.0f} | "
+              + " | ".join(map(pct, m)) + " |")
     print("\nGrowth can come from acquisitions, and share growth from splits. Read the filings.")
 
 
@@ -115,17 +149,17 @@ def annual(facts, tags, unit="USD"):
                 if 340 <= days <= 380:
                     got[r["end"]] = r["val"]
         for end, v in got.items():
-            out.setdefault(end, v)
+            out[end] = max(out.get(end, v), v)
     return out
 
 
 def check(a):
     t = a.ticker.upper().replace(".", "-")
-    rows = json.loads(fetch("https://www.sec.gov/files/company_tickers.json")).values()
-    hit = next((r for r in rows if r["ticker"] == t), None)
-    if not hit:
-        sys.exit(f"{t}: not in the SEC ticker list (foreign, private or delisted?)")
-    cik = f"{hit['cik_str']:010d}"
+    found = int(t) if t.isdigit() else find_cik(t)
+    if not found:
+        sys.exit(f"{t}: not matched to an SEC filer. Pass its CIK number instead (foreign, private or renamed?)")
+    c, cik = company(found), f"{found:010d}"
+    t = c["tickers"][0] if t.isdigit() and c["tickers"] else t
     facts = json.loads(fetch(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"))["facts"]
     g = facts.get("us-gaap", {})
     rev = annual(g, REVENUE)
@@ -133,7 +167,7 @@ def check(a):
         sys.exit(f"{t}: no US-GAAP annual revenue found; read the filings directly")
     ni, ocf, cx, sh = (annual(g, INCOME), annual(g, CASHFLOW), annual(g, CAPEX), annual(g, SHARES, "shares"))
     m = lambda d, e: f"{d[e]/1e6:,.1f}" if e in d else "n/a"
-    print(f"# {hit['title']} ({t})\n\n| Year end | Revenue $M | Net income $M | Op. cash flow $M | Capex $M | Diluted shares M |")
+    print(f"# {c['name']} ({t})\n\n| Year end | Revenue $M | Net income $M | Op. cash flow $M | Capex $M | Diluted shares M |")
     print("|---|---|---|---|---|---|")
     ends = sorted(rev)[-6:]
     for e in ends:
